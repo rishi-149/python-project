@@ -1,0 +1,46 @@
+name: Python CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-test-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Run Tests
+      run: |
+        python -m unittest discover
+
+    - name: Setup SSH
+      run: |
+        mkdir -p ~/.ssh
+        echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/devops.pem
+        chmod 400 ~/.ssh/devops.pem
+        ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
+
+    - name: Deploy to EC2
+      run: |
+        ssh -i ~/.ssh/devops.pem ubuntu@${{ secrets.EC2_HOST }} << 'EOF'
+          cd /home/ubuntu/app || mkdir -p /home/ubuntu/app && cd /home/ubuntu/app
+
+          if [ -d ".git" ]; then
+            git pull origin main
+          else
+            git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git .
+          fi
+
+          # Run your app
+          python3 app.py > output.txt
+
+        
